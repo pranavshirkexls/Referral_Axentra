@@ -1,0 +1,203 @@
+<div class="referral-dashboard-container page-width">
+  <div class="section-header text-center">
+    <h2>Your Referral Rewards</h2>
+  </div>
+  {% if customer %}
+    <div id="referral-loading" style="text-align:center; padding:20px;">
+        <i class="fa-solid fa-spinner fa-spin" style="font-size:24px;"></i>
+        <p>Loading your stats...</p>
+    </div>
+    
+    <div id="referral-stats" style="display:none; text-align: center; padding: 20px; border: 1px solid #e1e1e1; border-radius: 8px; max-width: 600px; margin: 0 auto;">
+      <h3>Welcome back, {{ customer.first_name }}!</h3>
+      
+      <div style="margin: 20px 0;">
+        <p>Your Unique Referral Link:</p>
+        <div style="background: #f4f4f4; padding: 10px; border-radius: 4px; display: inline-block;">
+            <code id="ref-link" style="font-size: 1.2em; font-weight: bold;">...</code>
+            <button onclick="copyLink()" style="margin-left: 10px; cursor: pointer; padding:5px 10px;">Copy</button>
+        </div>
+      </div>
+      <div style="display: flex; justify-content: space-around; margin-top: 30px;">
+        <div>
+          <h4>Total Referrals</h4>
+          <p id="total-referrals" style="font-size: 2em; font-weight: bold; color: #2c3e50;">0</p>
+        </div>
+        <div>
+          <h4>Available Balance</h4>
+          <p id="total-earnings" style="font-size: 2em; font-weight: bold; color: #27ae60;">$0.00</p>
+        </div>
+      </div>
+      
+      <!-- Redeem Section -->
+      <div id="redeem-section" style="margin-top: 30px; text-align: center; border-top: 1px dashed #ddd; padding-top: 20px;">
+          
+          <div id="redeem-ui-wrapper">
+              <button id="redeem-btn" onclick="redeemEarnings()" style="background: #27ae60; color: white; border: none; padding: 12px 24px; font-size: 1.2em; border-radius: 50px; cursor: pointer; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
+                  Redeem Earnings
+              </button>
+              <p id="redeem-msg" style="color: #7f8c8d; margin-top: 10px; font-size: 0.9em;"></p>
+          </div>
+          <div id="discount-display" style="margin-top: 15px; display: none; background: #e8f8f5; padding: 15px; border: 1px dashed #27ae60; border-radius: 4px;">
+              <p style="margin:0; color:#27ae60; font-weight:bold;">Success! Your Discount Code:</p>
+              <h3 id="discount-code" style="color: #333; background:white; padding:5px; display:inline-block; border:1px solid #ddd; margin: 10px 0;"></h3>
+              <p style="font-size: 0.9em; color: #555;">Use this at checkout!</p>
+          </div>
+      </div>
+    </div>
+    <script>
+      document.addEventListener("DOMContentLoaded", function() {
+        const email = "{{ customer.email }}";
+        const shopUrl = "{{ shop.domain }}"; 
+        // REPLACE THIS URL with your actual Backend URL
+        const backendUrl = "https://semirigid-individually-karey.ngrok-free.dev"; 
+        
+        // Expose vars for other functions
+        window.referralConfig = { email, shopUrl, backendUrl };
+        fetch(`${backendUrl}/api/v1/referral/stats_by_email?email=${encodeURIComponent(email)}`, {
+            headers: {
+                "ngrok-skip-browser-warning": "true"
+            }
+        })
+          .then(response => response.json())
+          .then(data => {
+            document.getElementById("referral-loading").style.display = "none";
+            document.getElementById("referral-stats").style.display = "block";
+            
+            // Update UI
+            if(data.referral_code) {
+                updateDashboard(data);
+            } else {
+                // No account found? Automatically create one!
+                createReferralAccount(email, shopUrl, "{{ customer.id }}", backendUrl);
+            }
+          })
+          .catch(err => {
+            console.error(err);
+            document.getElementById("referral-loading").innerText = "Error loading stats. Please try again later.";
+          });
+      });
+      function updateDashboard(data) {
+            const { shopUrl } = window.referralConfig;
+            
+            // USE BACKEND LINK IF AVAILABLE (Supports 'program' param)
+            const link = data.referral_link || `https://${shopUrl}?ref=${data.referral_code}`;
+            
+            document.getElementById("ref-link").innerText = link;
+            document.getElementById("ref-link").dataset.url = link;
+            document.getElementById("total-referrals").innerText = data.total_referrals;
+            
+            let availableBalance = 0.0;
+            if(data.history) {
+                data.history.forEach(tx => {
+                    if(tx.status === 'paid') {
+                        availableBalance += tx.amount;
+                    }
+                });
+            } else {
+                availableBalance = data.total_earnings; 
+            }
+            document.getElementById("total-earnings").innerText = "$" + availableBalance.toFixed(2);
+            
+            // Hide redeem button if earnings < 5
+            const btn = document.getElementById("redeem-btn");
+            const msg = document.getElementById("redeem-msg");
+            if (availableBalance < 5.0) {
+                btn.style.display = "none";
+                msg.innerText = `You need $5.00 to redeem. Current: $${availableBalance.toFixed(2)}`;
+                msg.style.display = "block";
+            } else {
+                btn.style.display = "inline-block";
+                msg.style.display = "none";
+            }
+      }
+      function createReferralAccount(email, shop, customerId, backendUrl) {
+          fetch(`${backendUrl}/api/v1/referral/create`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json", "ngrok-skip-browser-warning": "true" },
+              body: JSON.stringify({ customer_id: customerId, email: email, shop: shop })
+          })
+          .then(res => res.json())
+          .then(data => {
+              if (data.referral_code) {
+                   updateDashboard({
+                       referral_code: data.referral_code,
+                       referral_link: data.referral_link, // Pass the full link!
+                       total_referrals: 0,
+                       total_earnings: 0.0,
+                       history: []
+                   });
+              }
+          });
+      }
+      function copyLink() {
+        const linkText = document.getElementById("ref-link").dataset.url;
+        navigator.clipboard.writeText(linkText).then(() => {
+          alert("Link copied!");
+        });
+      }
+      
+      function redeemEarnings() {
+         const { email, shopUrl, backendUrl } = window.referralConfig;
+         const btn = document.getElementById("redeem-btn");
+         btn.disabled = true;
+         btn.innerText = "Processing...";
+         
+         fetch(`${backendUrl}/api/v1/referral/redeem`, {
+             method: "POST",
+             headers: {
+                 "Content-Type": "application/json",
+                 "ngrok-skip-browser-warning": "true"
+             },
+             body: JSON.stringify({ 
+                 email: email, 
+                 shop: shopUrl 
+             })
+         })
+         .then(res => res.json())
+         .then(data => {
+             btn.disabled = false;
+             btn.innerText = "Redeem Earnings";
+             
+             if(data.discount_code) {
+                 document.getElementById("discount-display").style.display = "block";
+                 document.getElementById("discount-code").innerText = data.discount_code;
+                 document.getElementById("redeem-ui-wrapper").style.display = "none";
+                 document.getElementById("total-earnings").innerText = "$0.00";
+             } else {
+                 document.getElementById("redeem-msg").innerText = data.message || "Redemption failed.";
+                 document.getElementById("redeem-msg").style.display = "block";
+                 document.getElementById("redeem-msg").style.color = "red";
+             }
+         })
+         .catch(err => {
+             btn.disabled = false;
+             btn.innerText = "Redeem Earnings";
+             document.getElementById("redeem-msg").innerText = "Error connecting to server.";
+             document.getElementById("redeem-msg").style.display = "block";
+         });
+      }
+    </script>
+    
+  {% else %}
+    <div style="text-align: center; margin: 40px 0;">
+      <p>Please <a href="{{ routes.account_login_url }}">login</a> to view your referral stats.</p>
+    </div>
+  {% endif %}
+</div>
+<style>
+  .referral-dashboard-container { margin-top: 50px; margin-bottom: 50px; }
+  .section-header { margin-bottom: 30px; }
+</style>
+{% schema %}
+{
+  "name": "Referral Dashboard",
+  "settings": [],
+  "presets": [
+    {
+      "name": "Referral Dashboard",
+      "category": "Custom"
+    }
+  ]
+}
+{% endschema %}
