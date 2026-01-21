@@ -1,0 +1,62 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.whl
+*.egg-info/
+dist/
+build/
+
+# Django
+*.log
+*.sqlite3
+db.sqlite3
+media/
+staticfiles/
+*.pot
+*.pyc
+
+# Environments
+.env
+.venv/
+venv/
+env/
+ENV/
+env.bak/
+.env.local/
+
+# IDEs
+.idea/
+.vscode/
+*.sublime-project
+*.sublime-workspace
+
+# OS files
+.DS_Store
+Thumbs.db
+*.bak
+
+# Test and coverage reports
+.coverage
+*.cover
+htmlcov/
+.coverage.*
+nosetests.xml
+coverage.xml
+*.log
+
+# Docker
+*.dockerfile
+docker-compose.override.yml
+*.db
+
+# Backup files
+*~
+*.swp
+
+# Jupyter Notebook
+.ipynb_checkpoints
+
+# Local configuration
+local_settings.py
